@@ -156,6 +156,10 @@ pub const FiltersTab = struct {
     },
     response_view: ResponseView = .magnitude,
     computed: ?Computed = null,
+    impulse_plot_view: plot.View = .{},
+    time_plot_view: plot.View = .{},
+    response_plot_view: plot.View = .{},
+    spectrum_plot_view: plot.View = .{},
     /// Osa x sdílená grafy frekvenční charakteristiky a spektra.
     frequency_link: plot.LinkedAxis = .{},
 
@@ -201,8 +205,10 @@ pub const FiltersTab = struct {
             var row = common.row(@src());
             defer row.deinit();
             common.inlineText(@src(), "Charakteristika:");
-            _ = common.radioValue(@src(), ResponseView, &self.response_view, .magnitude, "zesílení");
-            _ = common.radioValue(@src(), ResponseView, &self.response_view, .phase, "fáze");
+            const to_magnitude = common.radioValue(@src(), ResponseView, &self.response_view, .magnitude, "zesílení");
+            const to_phase = common.radioValue(@src(), ResponseView, &self.response_view, .phase, "fáze");
+            // Decibely a stupně mají jiný rozsah osy y.
+            if (to_magnitude or to_phase) self.response_plot_view.resetY();
         }
         common.weak(@src(), common.plot_help);
     }
@@ -248,9 +254,9 @@ pub const FiltersTab = struct {
             var left = dvui.box(@src(), .{}, .{ .expand = .both });
             defer left.deinit();
             common.plotTitle(@src(), impulseTitle(computed.settings.family));
-            showImpulsePlot(computed, height);
+            showImpulsePlot(&self.impulse_plot_view, computed, height);
             common.plotTitle(@src(), "Signál před a po filtraci");
-            showTimePlot(computed, height);
+            showTimePlot(&self.time_plot_view, computed, height);
         }
         {
             var right = dvui.box(@src(), .{}, .{ .expand = .both });
@@ -277,6 +283,7 @@ pub const FiltersTab = struct {
             };
         }
         var response_plot = plot.Plot.init(@src(), .{
+            .view = &self.response_plot_view,
             .height = height,
             .x_label = "frekvence [Hz]",
             .y_label = switch (self.response_view) {
@@ -297,6 +304,7 @@ pub const FiltersTab = struct {
 
     fn showSpectrumPlot(self: *FiltersTab, computed: *const Computed, height: f32) void {
         var spectrum_plot = plot.Plot.init(@src(), .{
+            .view = &self.spectrum_plot_view,
             .height = height,
             .x_label = "frekvence [Hz]",
             .y_label = "amplituda [dB]",
@@ -434,6 +442,7 @@ fn frequencySlider(src: std.builtin.SourceLocation, value: *f64, label: []const 
         .logarithmic = true,
         .step = 1,
         .suffix = "Hz",
+        .label_above = true,
     });
 }
 
@@ -457,6 +466,10 @@ fn showFirControls(settings: *Settings) void {
         for (dsp.window.all_windows) |kind| {
             _ = common.radioValue(@src(), WindowKind, &settings.fir_window, kind, common.windowName(kind));
         }
+    }
+    if (settings.fir_half_length == 1 and (settings.fir_window == .hann or settings.fir_window == .blackman)) {
+        common.coloredText(@src(), common.colors.red, "Okna Hann a Blackman mají krajní váhy nulové, takže při k = 1 " ++
+            "zbude jen prostřední koeficient: dolní propust signál nezmění, horní a pásmová nepropustí nic.");
     }
     common.weak(@src(), "Delší filtr má strmější přechod mezi propustným a nepropustným pásmem, " ++
         "ale větší zpoždění. Okno určuje, jak hluboko filtr potlačí nepropustné " ++
@@ -520,12 +533,13 @@ fn impulseTitle(family: FilterFamily) []const u8 {
     };
 }
 
-fn showImpulsePlot(computed: *const Computed, height: f32) void {
+fn showImpulsePlot(view: *plot.View, computed: *const Computed, height: f32) void {
     const points = plot.allocPoints(computed.impulse_response.len) orelse return;
     for (points, computed.impulse_response, 0..) |*point, value, index| {
         point.* = .{ .x = @floatFromInt(index), .y = value };
     }
     var impulse_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "vzorek n",
         .y_label = "",
@@ -536,8 +550,9 @@ fn showImpulsePlot(computed: *const Computed, height: f32) void {
     impulse_plot.show();
 }
 
-fn showTimePlot(computed: *const Computed, height: f32) void {
+fn showTimePlot(view: *plot.View, computed: *const Computed, height: f32) void {
     var time_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "čas [ms]",
         .y_label = "",

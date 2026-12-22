@@ -13,7 +13,8 @@
 //! Použití (okamžitý režim, jako zbytek DVUI):
 //!
 //! ```zig
-//! var p = plot.Plot.init(@src(), .{ .height = 200, .x_label = "čas [ms]", .y_label = "hodnota" });
+//! // `self.view` je `plot.View` uložený ve stavu záložky.
+//! var p = plot.Plot.init(@src(), .{ .view = &self.view, .height = 200, .x_label = "čas [ms]", .y_label = "hodnota" });
 //! p.line("signál", points, .{ .color = blue });
 //! p.show();
 //! ```
@@ -106,6 +107,12 @@ pub const LinkedAxis = struct {
     range: Range = .{ .min = 0, .max = 1 },
     /// Automatický rozsah podle dat (dokud uživatel graf neposune).
     auto: bool = true,
+
+    /// Vrátí osu na automatický rozsah (při změně jednotky na ose,
+    /// např. Hz → číslo binu).
+    pub fn reset(self: *LinkedAxis) void {
+        self.auto = true;
+    }
 };
 
 /// Vzhled křivky.
@@ -125,6 +132,8 @@ pub const Style = struct {
 
 /// Nastavení grafu.
 pub const Options = struct {
+    /// Posun a přiblížení grafu; vlastní ho stav záložky (viz `View`).
+    view: *View,
     /// Výška celého grafu včetně popisků os v logických pixelech.
     height: f32,
     x_label: []const u8,
@@ -202,18 +211,28 @@ const Series = struct {
     style: Style,
 };
 
-/// Stav grafu, který přežívá mezi snímky (ukládá se přes `dvui.dataSet`).
-const ViewState = struct {
+/// Posun a přiblížení jednoho grafu, které přežívají mezi snímky. Vlastní je
+/// stav záložky, stejně jako `LinkedAxis`. V úložišti DVUI (`dvui.dataSet`)
+/// být nemůžou: to zahodí data widgetu, který se v některém snímku
+/// nenakreslil, takže by se po návratu na záložku zobrazení ztratilo.
+pub const View = struct {
     x: Range = .{ .min = 0, .max = 1 },
     y: Range = .{ .min = 0, .max = 1 },
     auto_x: bool = true,
     auto_y: bool = true,
     /// Čas posledního stisku tlačítka (pro rozpoznání dvojkliku).
     last_press_ns: i128 = 0,
+
+    /// Vrátí osu y na automatický rozsah. Volá se, když se změní veličina
+    /// nebo jednotka na ose (např. lineárně → dB): ručně nastavený rozsah
+    /// by v nové jednotce ukazoval prázdné místo.
+    pub fn resetY(self: *View) void {
+        self.auto_y = true;
+    }
 };
 
 /// Graf jednoho snímku. Vzniká voláním `init`, křivky se přidají metodami
-/// `line`, `stems` a `verticalLine` a vše se nakreslí voláním `show`.
+/// `line`, `stems`, `markers` a `verticalLine` a vše se nakreslí voláním `show`.
 pub const Plot = struct {
     src: std.builtin.SourceLocation,
     options: Options,
@@ -289,14 +308,12 @@ pub const Plot = struct {
             .h = @max(1, content.r.h - bottom - 4 * scale),
         };
 
-        const id = box.data().id;
-        var view = dvui.dataGet(null, id, "view", ViewState) orelse ViewState{};
-        self.updateAutoRanges(&view);
-        var x_range = self.currentXRange(view);
+        const view = self.options.view;
+        self.updateAutoRanges(view);
+        var x_range = self.currentXRange(view.*);
         var y_range = view.y;
 
-        self.handleEvents(box.data(), data_rect, &view, &x_range, &y_range);
-        dvui.dataSet(null, id, "view", view);
+        self.handleEvents(box.data(), data_rect, view, &x_range, &y_range);
 
         const transform: Transform = .{ .rect = data_rect, .x = x_range, .y = y_range };
 
@@ -317,7 +334,7 @@ pub const Plot = struct {
 
     /// Spočítá automatický rozsah os z dat a uloží ho do stavu, pokud ho
     /// uživatel nezměnil posunem nebo přiblížením.
-    fn updateAutoRanges(self: *const Plot, view: *ViewState) void {
+    fn updateAutoRanges(self: *const Plot, view: *View) void {
         var x_data = Range.empty;
         var y_data = Range.empty;
         for (self.series.items) |series| {
@@ -348,7 +365,7 @@ pub const Plot = struct {
     }
 
     /// Rozsah osy x, který platí v tomto snímku (vlastní, nebo sdílený).
-    fn currentXRange(self: *const Plot, view: ViewState) Range {
+    fn currentXRange(self: *const Plot, view: View) Range {
         if (self.options.linked_x) |linked| {
             if (!linked.auto) return linked.range;
         }
@@ -360,7 +377,7 @@ pub const Plot = struct {
         self: *const Plot,
         widget: *dvui.WidgetData,
         data_rect: PhysicalRect,
-        view: *ViewState,
+        view: *View,
         x_range: *Range,
         y_range: *Range,
     ) void {
@@ -993,8 +1010,6 @@ fn drawText(font: dvui.Font, text: []const u8, top_left: PhysicalPoint, scale: f
     }) catch |err| log.warn("cannot draw text error={s}", .{@errorName(err)});
 }
 
-/// Čárkovaná lomená čára: podél čáry se střídají čárky a mezery, vzor
-/// navazuje přes zlomy čáry.
 /// Nakreslí jeden souvislý tah lomené čáry (plnou nebo čárkovanou).
 fn strokeRun(points: []const PhysicalPoint, series: Series, scale: f32) void {
     if (points.len < 2) return;
@@ -1073,6 +1088,9 @@ fn clipSegment(from: ScreenPoint, to: ScreenPoint, rect: PhysicalRect) ?ClippedS
     };
 }
 
+/// Čárkovaná lomená čára: podél čáry se střídají čárky a mezery, vzor
+/// navazuje přes zlomy čáry.
+///
 /// Body musí ležet na kreslicí ploše (viz oříznutí v `drawSeries`), takže
 /// délka čáry a tím i počet čárek je omezený velikostí grafu.
 fn strokeDashed(points: []const PhysicalPoint, style: Style, scale: f32, color: Color) void {

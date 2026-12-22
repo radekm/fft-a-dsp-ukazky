@@ -107,6 +107,8 @@ pub const SamplingTab = struct {
     },
     show_reconstruction: bool = true,
     computed: ?Computed = null,
+    time_view: plot.View = .{},
+    spectrum_view: plot.View = .{},
 
     pub fn deinit(self: *SamplingTab, allocator: Allocator) void {
         if (self.computed) |*computed| computed.deinit(allocator);
@@ -123,7 +125,7 @@ pub const SamplingTab = struct {
         layout.beginPlots();
 
         try self.updateComputed(allocator);
-        if (self.computed) |*computed| showPlots(&layout, computed, self.show_reconstruction);
+        if (self.computed) |*computed| self.showPlots(&layout, computed);
     }
 
     /// Přepočítá vše, pokud se od posledního výpočtu změnilo nastavení.
@@ -144,8 +146,18 @@ pub const SamplingTab = struct {
         showAliasSummary(&self.settings);
         common.separator(@src());
         common.heading(@src(), "Zobrazení");
-        _ = dvui.checkbox(@src(), &self.show_reconstruction, "Rekonstrukce ze vzorků (interpolace sinc)", .{});
+        _ = dvui.checkbox(@src(), &self.show_reconstruction, "Rekonstrukce ze vzorků (sinc)", .{});
         common.weak(@src(), common.plot_help);
+    }
+
+    fn showPlots(self: *SamplingTab, layout: *const common.Layout, computed: *const Computed) void {
+        const height = layout.plotHeight(2);
+
+        common.plotTitle(@src(), "Spojitý signál, jeho vzorky a signál obnovený ze vzorků");
+        showTimePlot(&self.time_view, computed, self.show_reconstruction, height);
+
+        common.plotTitle(@src(), "Amplitudové spektrum před a po navzorkování");
+        showSpectrumPlot(&self.spectrum_view, computed, height);
     }
 };
 
@@ -296,18 +308,9 @@ fn showAliasSummary(settings: *Settings) void {
 // Grafy
 // ---------------------------------------------------------------------------
 
-fn showPlots(layout: *const common.Layout, computed: *const Computed, show_reconstruction: bool) void {
-    const height = layout.plotHeight(2);
-
-    common.plotTitle(@src(), "Spojitý signál, jeho vzorky a signál obnovený ze vzorků");
-    showTimePlot(computed, show_reconstruction, height);
-
-    common.plotTitle(@src(), "Amplitudové spektrum před a po navzorkování");
-    showSpectrumPlot(computed, height);
-}
-
-fn showTimePlot(computed: *const Computed, show_reconstruction: bool, height: f32) void {
+fn showTimePlot(view: *plot.View, computed: *const Computed, show_reconstruction: bool, height: f32) void {
     var time_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "čas [s]",
         .y_label = "",
@@ -322,9 +325,10 @@ fn showTimePlot(computed: *const Computed, show_reconstruction: bool, height: f3
     time_plot.show();
 }
 
-fn showSpectrumPlot(computed: *const Computed, height: f32) void {
+fn showSpectrumPlot(view: *plot.View, computed: *const Computed, height: f32) void {
     const rate = computed.settings.sample_rate_hz;
     var spectrum_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "frekvence [Hz]",
         .y_label = "amplituda",
