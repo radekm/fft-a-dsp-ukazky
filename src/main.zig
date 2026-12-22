@@ -170,4 +170,5 @@ fn frame() !dvui.App.Result {
 test {
     // Testy uživatelského rozhraní, které nepotřebují okno.
     _ = @import("ui/plot.zig");
+    _ = @import("ui/common.zig");
 }

@@ -60,13 +60,25 @@ pub const SliderOptions = struct {
     /// Vynechat nuly na konci desetinné části („300“ místo „300.00“,
     /// „50.5“ místo „50.50“), jako u frekvencí v Rust verzi.
     trim_zeros: bool = false,
+    /// Popisek na vlastním řádku nad posuvníkem; pro dlouhé popisky, které
+    /// by se vedle posuvníku nevešly a DVUI by je uřízlo („…“).
+    label_above: bool = false,
+    /// Když je zadané, napsaná hodnota začne platit až po Enteru nebo po
+    /// opuštění políčka; do té doby čeká zde. Je to pro hodnoty, u kterých
+    /// by rozepsané číslo (např. „204“ při psaní „2048“) něco pokazilo.
+    /// Paměť vlastní stav záložky, takže hodnota počká i přes přepnutí záložky.
+    pending: ?*?f64 = null,
     id_extra: usize = 0,
 };
 
 /// Posuvník, políčko s číslem (dá se do něj psát) a popisek – obdoba
 /// `egui::Slider` z Rust verze. Vrací true, pokud se hodnota změnila.
 pub fn slider(src: std.builtin.SourceLocation, label: []const u8, value: *f64, options: SliderOptions) bool {
-    var line_box = dvui.box(src, .{ .dir = .horizontal }, .{ .id_extra = options.id_extra, .expand = .horizontal });
+    var outer_box = dvui.box(src, .{}, .{ .id_extra = options.id_extra, .expand = .horizontal });
+    defer outer_box.deinit();
+    if (options.label_above) dvui.labelNoFmt(@src(), label, .{}, .{ .padding = .{ .x = 2, .y = 1, .w = 2 } });
+
+    var line_box = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal });
     defer line_box.deinit();
 
     var changed = false;
@@ -80,6 +92,8 @@ pub fn slider(src: std.builtin.SourceLocation, label: []const u8, value: *f64, o
         var new_value = fromFraction(fraction, options);
         if (options.step > 0) new_value = roundToStep(new_value, options.step);
         value.* = std.math.clamp(new_value, options.min, options.max);
+        // Posuvník má přednost před číslem rozepsaným v políčku.
+        if (options.pending) |pending| pending.* = null;
         changed = true;
     }
 
@@ -88,7 +102,7 @@ pub fn slider(src: std.builtin.SourceLocation, label: []const u8, value: *f64, o
     if (options.suffix.len > 0) {
         dvui.labelNoFmt(@src(), options.suffix, .{}, .{ .gravity_y = 0.5 });
     }
-    dvui.labelNoFmt(@src(), label, .{}, .{ .gravity_y = 0.5 });
+    if (!options.label_above) dvui.labelNoFmt(@src(), label, .{}, .{ .gravity_y = 0.5 });
     return changed;
 }
 
@@ -106,7 +120,8 @@ fn roundToStep(value: f64, step: f64) f64 {
 /// Políčko s číslem. Dokud do něj uživatel nepíše, ukazuje hodnotu
 /// zaokrouhlenou na pevný počet desetinných míst (jako `fixed_decimals`
 /// v egui); uložená hodnota zůstává přesná. Při psaní se hodnota mění
-/// průběžně, pokud je text platné číslo v rozsahu.
+/// průběžně, pokud je text platné číslo v rozsahu; je-li zadané
+/// `options.pending`, až po Enteru nebo po opuštění políčka.
 fn numberEntry(value: *f64, options: SliderOptions) bool {
     var entry: dvui.TextEntryWidget = undefined;
     entry.init(@src(), .{ .text = .{ .internal = .{ .limit = 32 } } }, .{
@@ -122,8 +137,11 @@ fn numberEntry(value: *f64, options: SliderOptions) bool {
     });
     defer entry.deinit();
 
+    var changed = false;
     const focused = dvui.focusedWidgetId() == entry.data().id;
     if (!focused) {
+        // Uživatel políčko opustil: čekající hodnota začne platit.
+        if (options.pending) |pending| changed = commitPending(value, pending);
         var buffer: [32]u8 = undefined;
         const formatted = formatNumber(&buffer, value.*, displayDecimals(options));
         entry.textSet(if (options.trim_zeros) trimZeros(formatted) else formatted, false);
@@ -131,17 +149,41 @@ fn numberEntry(value: *f64, options: SliderOptions) bool {
     entry.processEvents();
     entry.filterIn("0123456789+-.e");
 
-    var changed = false;
     if (focused and entry.text_changed) {
-        if (std.fmt.parseFloat(f64, entry.textGet())) |typed| {
-            if (typed >= options.min and typed <= options.max and typed != value.*) {
-                value.* = typed;
+        const typed = parseInRange(entry.textGet(), options.min, options.max);
+        if (options.pending) |pending| {
+            pending.* = typed;
+        } else if (typed) |number| {
+            if (number != value.*) {
+                value.* = number;
                 changed = true;
             }
-        } else |_| {}
+        }
+    }
+    if (entry.enter_pressed) {
+        if (options.pending) |pending| {
+            if (commitPending(value, pending)) changed = true;
+        }
     }
     entry.draw();
     return changed;
+}
+
+/// Číslo napsané v políčku, nebo null, když to není číslo v rozsahu.
+fn parseInRange(typed: []const u8, min: f64, max: f64) ?f64 {
+    const number = std.fmt.parseFloat(f64, typed) catch return null;
+    // Zápis „není uvnitř“ odmítne i NaN.
+    if (!(number >= min and number <= max)) return null;
+    return number;
+}
+
+/// Přenese čekající hodnotu do `value`. Vrací true, pokud se hodnota změnila.
+fn commitPending(value: *f64, pending: *?f64) bool {
+    const typed = pending.* orelse return false;
+    pending.* = null;
+    if (typed == value.*) return false;
+    value.* = typed;
+    return true;
 }
 
 /// Počet desetinných míst v políčku: zadaný, nebo podle kroku posuvníku
@@ -236,6 +278,14 @@ pub fn radioValue(src: std.builtin.SourceLocation, comptime T: type, target: *T,
     return false;
 }
 
+/// Přepínače měřítka amplitudy. Vrací true při změně; volající pak musí
+/// vrátit osu y grafu na automatický rozsah (`plot.View.resetY`).
+pub fn amplitudeScaleRadios(scale: *AmplitudeScale) bool {
+    const to_linear = radioValue(@src(), AmplitudeScale, scale, .linear, "lineárně");
+    const to_decibel = radioValue(@src(), AmplitudeScale, scale, .decibel, "v dB");
+    return to_linear or to_decibel;
+}
+
 /// Rozbalovací seznam hodnot výčtového typu s českými názvy.
 /// `names` musí mít stejné pořadí jako `values`.
 pub fn dropdown(
@@ -280,17 +330,20 @@ pub fn componentControls(
 
     var remove_clicked = false;
     {
+        // Menší okraje, aby se i vedle „trojúhelník“ vešlo celé „Odebrat“.
+        const tight_margin: dvui.Rect = .{ .x = 1, .y = 4, .w = 1, .h = 4 };
         var header = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal });
         defer header.deinit();
         var label_buffer: [32]u8 = undefined;
         const label = std.fmt.bufPrint(&label_buffer, "Složka {d}", .{index + 1}) catch "Složka";
-        _ = dvui.checkbox(@src(), &component.enabled, label, .{ .gravity_y = 0.5 });
+        _ = dvui.checkbox(@src(), &component.enabled, label, .{ .gravity_y = 0.5, .margin = tight_margin, .padding = .{ .x = 2, .y = 6, .w = 4, .h = 6 } });
         _ = dropdown(@src(), Waveform, &component.waveform, &all_waveforms, &waveform_names, .{
             .min_size_content = .{ .w = 90 },
             .gravity_y = 0.5,
             .padding = .{ .x = 4, .y = 2, .w = 4, .h = 2 },
+            .margin = tight_margin,
         });
-        remove_clicked = dvui.button(@src(), "Odebrat", .{}, .{ .gravity_y = 0.5, .padding = .{ .x = 4, .y = 2, .w = 4, .h = 2 } });
+        remove_clicked = dvui.button(@src(), "Odebrat", .{}, .{ .gravity_y = 0.5, .margin = tight_margin, .padding = .{ .x = 4, .y = 2, .w = 4, .h = 2 } });
     }
 
     const step = if (frequency_step > 0) frequency_step else 0.01;
@@ -376,4 +429,65 @@ pub const Layout = struct {
 /// Nadpis grafu (řádek nad grafem).
 pub fn plotTitle(src: std.builtin.SourceLocation, title: []const u8) void {
     dvui.labelNoFmt(src, title, .{}, .{ .padding = .{ .x = 2, .y = 2, .h = 0 } });
+}
+
+const testing = std.testing;
+
+test "round to step gives the closest decimal" {
+    // Ne 37.290000000000006, které by dalo násobení krokem 0,01.
+    try testing.expectEqual(37.29, roundToStep(37.2938, 0.01));
+    try testing.expectEqual(-0.5, roundToStep(-0.499, 0.01));
+    try testing.expectEqual(120.0, roundToStep(119.6, 1));
+}
+
+test "display decimals follow the step" {
+    try testing.expectEqual(2, displayDecimals(.{ .min = 0, .max = 1, .step = 0.01 }));
+    try testing.expectEqual(1, displayDecimals(.{ .min = 0, .max = 1, .step = 0.1 }));
+    try testing.expectEqual(0, displayDecimals(.{ .min = 0, .max = 1, .step = 1 }));
+    try testing.expectEqual(2, displayDecimals(.{ .min = 0, .max = 1 }));
+    try testing.expectEqual(4, displayDecimals(.{ .min = 0, .max = 1, .step = 1, .decimals = 4 }));
+}
+
+test "format number has fixed decimals and no negative zero" {
+    var buffer: [32]u8 = undefined;
+    try testing.expectEqualStrings("0.71", formatNumber(&buffer, 1.0 / @sqrt(2.0), 2));
+    try testing.expectEqualStrings("-1.50", formatNumber(&buffer, -1.5, 2));
+    try testing.expectEqualStrings("0.00", formatNumber(&buffer, -0.001, 2));
+    try testing.expectEqualStrings("0", formatNumber(&buffer, -0.2, 0));
+}
+
+test "trim zeros only after the decimal point" {
+    try testing.expectEqualStrings("300", trimZeros("300.00"));
+    try testing.expectEqualStrings("50.5", trimZeros("50.50"));
+    try testing.expectEqualStrings("300", trimZeros("300"));
+}
+
+test "slider fraction round trips" {
+    const linear: SliderOptions = .{ .min = -180, .max = 180 };
+    try testing.expectApproxEqAbs(0.75, toFraction(90, linear), 1e-12);
+    try testing.expectApproxEqAbs(90.0, fromFraction(0.75, linear), 1e-9);
+    // Logaritmická stupnice: uprostřed je geometrický průměr mezí.
+    const logarithmic: SliderOptions = .{ .min = 1, .max = 100, .logarithmic = true };
+    try testing.expectApproxEqAbs(10.0, fromFraction(0.5, logarithmic), 1e-9);
+    try testing.expectApproxEqAbs(0.5, toFraction(10, logarithmic), 1e-12);
+}
+
+test "typed number must be in range" {
+    try testing.expectEqual(2048.0, parseInRange("2048", 64, 48_000).?);
+    try testing.expectEqual(null, parseInRange("20", 64, 48_000));
+    try testing.expectEqual(null, parseInRange("", 64, 48_000));
+    try testing.expectEqual(null, parseInRange("1.2.3", 0, 10));
+    try testing.expectEqual(null, parseInRange("nan", 0, 10));
+}
+
+test "pending value is committed once" {
+    var value: f64 = 1024;
+    var pending: ?f64 = 2048;
+    try testing.expect(commitPending(&value, &pending));
+    try testing.expectEqual(2048.0, value);
+    try testing.expectEqual(null, pending);
+    try testing.expect(!commitPending(&value, &pending));
+    // Stejná hodnota není změna.
+    pending = 2048;
+    try testing.expect(!commitPending(&value, &pending));
 }

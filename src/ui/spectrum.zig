@@ -110,6 +110,13 @@ pub const SpectrumTab = struct {
     amplitude_scale: common.AmplitudeScale = .linear,
     frequency_axis: FrequencyAxis = .hertz,
     computed: ?Computed = null,
+    /// Vzorkovací frekvence napsaná do políčka, ale ještě nepotvrzená.
+    /// Kdyby platila hned, rozepsané „204“ (z „2048“) by přes
+    /// `clampFrequencies` natrvalo snížilo frekvence složek.
+    pending_sample_rate_hz: ?f64 = null,
+    time_view: plot.View = .{},
+    amplitude_view: plot.View = .{},
+    phase_view: plot.View = .{},
     /// Osa x sdílená grafy amplitudy a fáze.
     frequency_link: plot.LinkedAxis = .{},
 
@@ -146,7 +153,7 @@ pub const SpectrumTab = struct {
     // -----------------------------------------------------------------------
 
     fn showControls(self: *SpectrumTab) void {
-        showSamplingControls(&self.settings);
+        showSamplingControls(&self.settings, &self.pending_sample_rate_hz);
         common.separator(@src());
         showSignalControls(&self.settings);
         common.separator(@src());
@@ -190,15 +197,16 @@ pub const SpectrumTab = struct {
             var row = common.row(@src());
             defer row.deinit();
             common.inlineText(@src(), "Amplituda:");
-            _ = common.radioValue(@src(), common.AmplitudeScale, &self.amplitude_scale, .linear, "lineárně");
-            _ = common.radioValue(@src(), common.AmplitudeScale, &self.amplitude_scale, .decibel, "v dB");
+            if (common.amplitudeScaleRadios(&self.amplitude_scale)) self.amplitude_view.resetY();
         }
         {
             var row = common.row(@src());
             defer row.deinit();
             common.inlineText(@src(), "Osa spektra:");
-            _ = common.radioValue(@src(), FrequencyAxis, &self.frequency_axis, .hertz, "Hz");
-            _ = common.radioValue(@src(), FrequencyAxis, &self.frequency_axis, .bin, "číslo binu");
+            const to_hertz = common.radioValue(@src(), FrequencyAxis, &self.frequency_axis, .hertz, "Hz");
+            const to_bin = common.radioValue(@src(), FrequencyAxis, &self.frequency_axis, .bin, "číslo binu");
+            // Rozsah nastavený v hertzích nedává v binech smysl (a naopak).
+            if (to_hertz or to_bin) self.frequency_link.reset();
         }
         common.weak(@src(), common.plot_help);
     }
@@ -212,13 +220,24 @@ pub const SpectrumTab = struct {
         const height = layout.plotHeight(3);
 
         common.plotTitle(@src(), "Časový průběh");
-        showTimePlot(computed, height);
+        self.showTimePlot(computed, height);
 
         common.plotTitle(@src(), "Amplitudové spektrum");
         self.showAmplitudePlot(computed, height);
 
         common.plotTitle(@src(), "Fázové spektrum (vztaženo ke kosinu, sinus má −90°)");
         self.showPhasePlot(computed, height);
+    }
+
+    fn showTimePlot(self: *SpectrumTab, computed: *const Computed, height: f32) void {
+        const sample_rate_hz = computed.settings.sample_rate_hz;
+        const points = plot.allocPoints(computed.samples.len) orelse return;
+        for (points, computed.samples, 0..) |*point, sample, index| {
+            point.* = .{ .x = 1000 * @as(f64, @floatFromInt(index)) / sample_rate_hz, .y = sample };
+        }
+        var time_plot = plot.Plot.init(@src(), .{ .view = &self.time_view, .height = height, .x_label = "čas [ms]", .y_label = "hodnota" });
+        time_plot.line("signál", points, .{});
+        time_plot.show();
     }
 
     fn showAmplitudePlot(self: *SpectrumTab, computed: *const Computed, height: f32) void {
@@ -238,6 +257,7 @@ pub const SpectrumTab = struct {
             .decibel => "amplituda [dB]",
         };
         var amplitude_plot = plot.Plot.init(@src(), .{
+            .view = &self.amplitude_view,
             .height = height,
             .x_label = frequencyAxisLabel(self.frequency_axis),
             .y_label = y_label,
@@ -259,6 +279,7 @@ pub const SpectrumTab = struct {
             point.* = .{ .x = frequencyCoordinate(line, self.frequency_axis), .y = line.phase_deg };
         }
         var phase_plot = plot.Plot.init(@src(), .{
+            .view = &self.phase_view,
             .height = height,
             .x_label = frequencyAxisLabel(self.frequency_axis),
             .y_label = "fáze [°]",
@@ -338,7 +359,7 @@ fn maxDifference(samples: []const f64, restored: []const Complex) f64 {
     return largest;
 }
 
-fn showSamplingControls(settings: *Settings) void {
+fn showSamplingControls(settings: *Settings, pending_sample_rate_hz: *?f64) void {
     common.heading(@src(), "Vzorkování");
     _ = common.slider(@src(), "fs", &settings.sample_rate_hz, .{
         .min = min_sample_rate_hz,
@@ -346,6 +367,7 @@ fn showSamplingControls(settings: *Settings) void {
         .logarithmic = true,
         .step = 1,
         .suffix = "Hz",
+        .pending = pending_sample_rate_hz,
     });
 
     {
@@ -411,20 +433,9 @@ fn showSignalControls(settings: *Settings) void {
     }
 
     _ = dvui.spacer(@src(), .{ .min_size_content = .{ .h = 6 } });
-    _ = common.slider(@src(), "stejnosměrná složka", &settings.dc_offset, .{ .min = -max_amplitude, .max = max_amplitude, .step = 0.01 });
+    _ = common.slider(@src(), "stejnosměrná složka", &settings.dc_offset, .{ .min = -max_amplitude, .max = max_amplitude, .step = 0.01, .label_above = true });
     _ = common.slider(@src(), "šum", &settings.noise_amplitude, .{ .min = 0, .max = max_amplitude, .step = 0.01 });
     if (dvui.button(@src(), "Nový šum", .{}, .{ .padding = .all(4) })) settings.noise_seed += 1;
-}
-
-fn showTimePlot(computed: *const Computed, height: f32) void {
-    const sample_rate_hz = computed.settings.sample_rate_hz;
-    const points = plot.allocPoints(computed.samples.len) orelse return;
-    for (points, computed.samples, 0..) |*point, sample, index| {
-        point.* = .{ .x = 1000 * @as(f64, @floatFromInt(index)) / sample_rate_hz, .y = sample };
-    }
-    var time_plot = plot.Plot.init(@src(), .{ .height = height, .x_label = "čas [ms]", .y_label = "hodnota" });
-    time_plot.line("signál", points, .{});
-    time_plot.show();
 }
 
 fn frequencyCoordinate(line: SpectrumLine, frequency_axis: FrequencyAxis) f64 {

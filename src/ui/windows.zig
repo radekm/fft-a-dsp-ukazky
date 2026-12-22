@@ -122,6 +122,9 @@ pub const WindowsTab = struct {
     amplitude_scale: common.AmplitudeScale = .decibel,
     compare_with_rectangular: bool = true,
     computed: ?Computed = null,
+    time_view: plot.View = .{},
+    spectrum_view: plot.View = .{},
+    response_view: plot.View = .{},
 
     pub fn deinit(self: *WindowsTab, allocator: Allocator) void {
         if (self.computed) |*computed| computed.deinit(allocator);
@@ -193,8 +196,7 @@ pub const WindowsTab = struct {
             var row = common.row(@src());
             defer row.deinit();
             common.inlineText(@src(), "Amplituda:");
-            _ = common.radioValue(@src(), common.AmplitudeScale, &self.amplitude_scale, .linear, "lineárně");
-            _ = common.radioValue(@src(), common.AmplitudeScale, &self.amplitude_scale, .decibel, "v dB");
+            if (common.amplitudeScaleRadios(&self.amplitude_scale)) self.spectrum_view.resetY();
         }
         _ = dvui.checkbox(@src(), &self.compare_with_rectangular, "Porovnat s obdélníkovým oknem", .{});
         common.weak(@src(), common.plot_help);
@@ -210,13 +212,13 @@ pub const WindowsTab = struct {
         const height = layout.plotHeight(3);
 
         common.plotTitle(@src(), "Signál, okno a signál vynásobený oknem (za koncem signálu doplněné nuly)");
-        showTimePlot(computed, height);
+        showTimePlot(&self.time_view, computed, height);
 
         common.plotTitle(@src(), "Spektrum signálu vynásobeného oknem");
-        showSpectrumPlot(computed, self.amplitude_scale, show_rectangular, height);
+        showSpectrumPlot(&self.spectrum_view, computed, self.amplitude_scale, show_rectangular, height);
 
         common.plotTitle(@src(), "Spektrum samotného okna – tvar, do kterého se rozmaže každá čára");
-        showWindowResponsePlot(computed, show_rectangular, height);
+        showWindowResponsePlot(&self.response_view, computed, show_rectangular, height);
     }
 };
 
@@ -405,8 +407,9 @@ fn showSignalControls(settings: *Settings) void {
         "period v záznamu – pak k prosakování nedojde.");
 }
 
-fn showTimePlot(computed: *const Computed, height: f32) void {
+fn showTimePlot(view: *plot.View, computed: *const Computed, height: f32) void {
     var time_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "vzorek n",
         .y_label = "",
@@ -428,7 +431,7 @@ fn indexedPoints(values: []const f64) ?[]plot.Point {
     return points;
 }
 
-fn showSpectrumPlot(computed: *const Computed, amplitude_scale: common.AmplitudeScale, show_rectangular: bool, height: f32) void {
+fn showSpectrumPlot(view: *plot.View, computed: *const Computed, amplitude_scale: common.AmplitudeScale, show_rectangular: bool, height: f32) void {
     const y_label = switch (amplitude_scale) {
         .linear => "amplituda",
         .decibel => "amplituda [dB]",
@@ -436,6 +439,7 @@ fn showSpectrumPlot(computed: *const Computed, amplitude_scale: common.Amplitude
     const settings = computed.settings;
 
     var spectrum_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "frekvence [biny]",
         .y_label = y_label,
@@ -476,8 +480,9 @@ fn spectrumPoints(lines: []const SpectrumLine, amplitude_scale: common.Amplitude
     return points;
 }
 
-fn showWindowResponsePlot(computed: *const Computed, show_rectangular: bool, height: f32) void {
+fn showWindowResponsePlot(view: *plot.View, computed: *const Computed, show_rectangular: bool, height: f32) void {
     var response_plot = plot.Plot.init(@src(), .{
+        .view = view,
         .height = height,
         .x_label = "vzdálenost od frekvence sinusovky [biny]",
         .y_label = "útlum [dB]",
