@@ -49,7 +49,8 @@ učebnice jde pomaleji a po menších krocích.
   se popisek k bodu přichytí a ukáže název křivky a přesné hodnoty bodu,
 - přesnou hodnotu posuvníku zadáš kliknutím na číslo vedle něj: smaž ho
   (nebo označ klávesami Ctrl + A) a napiš novou hodnotu, program ji použije
-  už během psaní. Program používá desetinnou tečku (`0.50`), text lekcí
+  už během psaní. Výjimkou je `fs` v záložce Signály a spektrum: ta začne
+  platit až po klávese Enter nebo po kliknutí jinam. Program používá desetinnou tečku (`0.50`), text lekcí
   desetinnou čárku (0,5).
 
 Obrázky v lekcích jsou snímky programu; barvy a rozložení odpovídají

@@ -84,8 +84,8 @@ V horním grafu je na vodorovné ose čas od 0 do 1 s:
   0; 0,025; 0,05; … 0,975 s), protože za 1 s se při `fs = 40 Hz` odebere
   40 vzorků.
 - **modrá křivka** je signál dopočítaný ze vzorků. Zatím ji vypni:
-  v sekci **Zobrazení** odškrtni „Rekonstrukce ze vzorků (interpolace
-  sinc)“. Vrátíme se k ní v lekci 12.
+  v sekci **Zobrazení** odškrtni „Rekonstrukce ze vzorků (sinc)“.
+  Vrátíme se k ní v lekci 12.
 - **šedá křivka** (po vypnutí modré je vidět) je „spojitý“ signál, ze
   kterého se vzorkuje. Ve skutečném zařízení bychom ho neznali – máme jen
   vzorky.
@@ -102,7 +102,8 @@ Na jednu vlnu (od 0 do 0,2 s) tedy připadá právě 8 vzorků, protože
 
 Hodnotu posuvníku lze nastavit i přesně: klikni na číslo vedle posuvníku,
 smaž ho (nebo ho označ klávesami Ctrl + A) a napiš novou hodnotu. Program
-ji použije už během psaní.
+ji použije už během psaní (jen `fs` v záložce Signály a spektrum čeká na
+Enter, viz lekce 3).
 
 ## Pokusy
 

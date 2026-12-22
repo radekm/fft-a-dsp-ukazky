@@ -115,7 +115,9 @@ sinusovka 200 Hz a šum. Výchozí filtr: FIR dolní propust 100 Hz,
 2. **Zpoždění.** Přibliž si začátek časového grafu: výstup je posunutý
    o 30 vzorků (30 ms) a prvních 60 ms trvá přechodový děj.
 3. **Délka filtru.** Měň `k`. Delší filtr = strmější přechod, ale větší
-   zpoždění. Krátký filtr (`k = 3`) skoro nefiltruje.
+   zpoždění. Krátký filtr (`k = 3`) skoro nefiltruje. Při `k = 1` s oknem
+   Hann nebo Blackman nefiltruje vůbec: krajní váhy těchto oken jsou nulové
+   a zbude jediný koeficient (program na to upozorní).
 4. **Okno.** Přepni na obdélníkové: v nepropustném pásmu je zvlnění jen
    −21 dB. Blackman dá −75 dB, ale pozvolnější přechod.
 5. **Fáze FIR.** Přepni charakteristiku na fázi: v propustném pásmu je

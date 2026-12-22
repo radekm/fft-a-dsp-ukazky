@@ -92,3 +92,5 @@ zig build
 zig build test
 zig build web
 ```
+
+`zig build test-dsp` spustí jen testy výpočtů a nepotřebuje SDL3.
