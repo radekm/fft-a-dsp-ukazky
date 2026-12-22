@@ -21,9 +21,9 @@ pub fn build(b: *std.Build) void {
         .@"tree-sitter" = false,
     });
 
-    // Verze programu pro log; musí odpovídat `.version` v build.zig.zon.
+    // Verze programu pro log; jediné místo, kde se zapisuje, je build.zig.zon.
     const build_options = b.addOptions();
-    build_options.addOption([]const u8, "version", "0.2.0");
+    build_options.addOption([]const u8, "version", @import("build.zig.zon").version);
 
     // Čisté výpočty DSP – samostatný modul bez DVUI. Díky tomu překladač hlídá,
     // že DSP na uživatelském rozhraní nezávisí.
@@ -67,8 +67,12 @@ pub fn build(b: *std.Build) void {
     // Testy DSP běží bez DVUI a bez okna, testy UI potřebují přeložit DVUI.
     const dsp_tests = b.addTest(.{ .root_module = dsp_mod });
     const ui_tests = b.addTest(.{ .root_module = exe_mod });
+    const run_dsp_tests = b.addRunArtifact(dsp_tests);
+    // Samostatný krok pro stroje bez SDL3 (např. GitHub Actions).
+    const test_dsp_step = b.step("test-dsp", "Run DSP unit tests only (no SDL3 needed)");
+    test_dsp_step.dependOn(&run_dsp_tests.step);
     const test_step = b.step("test", "Run unit tests");
-    test_step.dependOn(&b.addRunArtifact(dsp_tests).step);
+    test_step.dependOn(&run_dsp_tests.step);
     test_step.dependOn(&b.addRunArtifact(ui_tests).step);
 }
 
