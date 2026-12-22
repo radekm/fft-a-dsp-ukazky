@@ -71,7 +71,8 @@ lekce 4 až 6.
 
 Otevři záložku **Signály a spektrum**. Nastav:
 
-1. `fs` = **64 Hz** (klikni na číslo vedle posuvníku a napiš 64),
+1. `fs` = **64 Hz** (klikni na číslo vedle posuvníku a napiš 64
+   a potvrď klávesou Enter),
 2. **délka FFT (N)** = **64** (rozbalovací seznam).
 
 Vlevo se ukáže „Rozestup binů fs/N: 1.000 Hz“, „Délka záznamu N/fs:

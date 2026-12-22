@@ -8,8 +8,8 @@ signálem a jeho spektrem.
 
 Program je učební pomůcka. Přednost má srozumitelnost před výkonem a úplností.
 
-Program vznikl v Rustu (egui), fáze 0–6. Teď se přepisuje do Zigu (DVUI),
-fáze 7. Rust verze je v `last-rust-version/` a slouží jako předloha.
+Program vznikl v Rustu (egui), fáze 0–6. Ve fázi 7 byl přepsán do Zigu
+(DVUI), od té doby se vyvíjí jen v Zigu. Rust verze je v `last-rust-version/`.
 
 ## Rozhodnutí
 
@@ -22,7 +22,11 @@ fáze 7. Rust verze je v `last-rust-version/` a slouží jako předloha.
 - Délka FFT je mocnina dvou (radix-2); kratší signál se doplní nulami.
 - SDL3 je systémová knihovna, linkuje se dynamicky.
 - Webová verze: tentýž kód přeložený do WebAssembly s webovým backendem DVUI.
-- Zkušenosti z přepisu se zapisují do `PREPIS-DO-ZIGU-Z-RUSTU.md`.
+- Vzorkovací frekvence napsaná v záložce Signály a spektrum platí až po
+  Enteru nebo opuštění políčka (odchylka od Rust verze). Rozepsané číslo by
+  jinak snížilo frekvence složek. Ostatní políčka se mění už při psaní.
+- Políčka berou jen desetinnou tečku, čárka se ignoruje.
+- Zkušenosti z přepisu jsou v `PREPIS-DO-ZIGU-Z-RUSTU.md`.
 
 ## Struktura (verze v Zigu)
 
@@ -161,6 +165,16 @@ Tentýž program v prohlížeči. Desktopová verze se nemění.
       v `PREPIS-DO-ZIGU-Z-RUSTU.md`.
 - [x] Nasazení na GitHub Pages (workflow `.github/workflows/pages.yml`),
       https://radekm.github.io/fft-a-dsp-ukazky/.
+
+### Fáze 9 – opravy po review
+- [x] Psaní `fs` nemění frekvence složek.
+- [x] Změna jednotky na ose (dB, biny, fáze) vrátí osu na automatický rozsah.
+- [x] Posun a přiblížení grafů přežije přepnutí záložky.
+- [x] Popisky v panelu nejsou uříznuté; nové snímky v učebnici.
+- [x] Upozornění u FIR filtru s `k = 1` a oknem Hann nebo Blackman.
+- [x] Testy pomocných funkcí v `src/ui/common.zig`.
+- [x] Kontrola formátu a testy DSP před nasazením webu.
+- [x] Verze programu jen v `build.zig.zon`.
 
 ## Možná později (mimo první verzi)
 

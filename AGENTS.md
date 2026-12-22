@@ -3,7 +3,7 @@
 Pravidla pro každého (člověka i AI agenta), kdo v tomto repozitáři pracuje.
 Před začátkem práce si přečti tento soubor a `PLAN.md`.
 
-Program se přepisuje z Rustu do Zigu. Původní verze v Rustu je v adresáři
+Program vznikl v Rustu a byl přepsán do Zigu. Původní verze v Rustu je v adresáři
 `last-rust-version/` (a v gitu pod tagem `last-rust-version`) a slouží jako
 předloha. Pravidla níže platí pro verzi v Zigu v kořeni repozitáře.
 
@@ -101,6 +101,9 @@ zig build test
 zig build web
 ```
 
+`zig build test-dsp` spustí jen testy DSP a nepotřebuje SDL3; používá ho
+workflow pro GitHub Pages, které bez nich a bez kontroly formátu web nenasadí.
+
 - DSP funkce mají jednotkové testy (např. FFT proti pomalé DFT, FFT a zpětná
   FFT vrátí původní signál, spektrum sinusovky má špičku ve správném binu).
   Testy z Rust verze se převádějí všechny.
@@ -111,7 +114,7 @@ zig build web
 - Změna rozsahu nebo pravidel se nejdřív domluví s autorem a zapíše do
   `PLAN.md` nebo sem.
 - Malé, srozumitelné commity.
-- Během přepisu se do `PREPIS-DO-ZIGU-Z-RUSTU.md` zapisuje, co šlo v Zigu
+- V `PREPIS-DO-ZIGU-Z-RUSTU.md` je deník přepisu: co šlo v Zigu
   napsat lépe než v Rustu, co hůř a co nešlo vůbec.
-- Dokumentace (`README.md`, `docs/`, učebnice) se aktualizuje až po dokončení
-  přepisu a na pokyn autora.
+- Dokumentace (`README.md`, `docs/`, učebnice) se aktualizuje spolu
+  s programem, aby popisy, čísla i snímky odpovídaly tomu, co program ukazuje.

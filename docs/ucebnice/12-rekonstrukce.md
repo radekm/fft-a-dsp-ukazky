@@ -65,8 +65,8 @@ hodnotu 1 a sinc všech ostatních vzorků hodnotu 0 (vzdálenost je celé
 ## V programu
 
 Záložka **Vzorkování a aliasing**, výchozí stav (`fs` = 40 Hz, sinus
-5 Hz). Rekonstrukce je zapnutá („Rekonstrukce ze vzorků (interpolace
-sinc)“), modrá křivka. Přes šedou spojitou křivku není vidět – shodují se:
+5 Hz). Rekonstrukce je zapnutá („Rekonstrukce ze vzorků
+(sinc)“), modrá křivka. Přes šedou spojitou křivku není vidět – shodují se:
 největší rozdíl v zobrazeném úseku je 0,002.
 
 Nastav frekvenci **15 Hz**:
